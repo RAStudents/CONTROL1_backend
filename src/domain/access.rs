@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 pub(crate) const GLOBAL: &[&str] = &[
     "COMPANIES_MONITOR",
-    "COMPANIES_MANAGE",
+    "COMPANIES_CREATE",
+    "COMPANIES_UPDATE",
+    "COMPANIES_FREEZE",
     "GLOBAL_USERS_MANAGE",
 ];
 

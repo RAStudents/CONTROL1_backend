@@ -49,6 +49,9 @@ struct Listed {
     name: String,
     created_at: DateTime<Utc>,
     status: String,
+    business_timezone: String,
+    max_employees: i32,
+    active_employees_count: i32,
 }
 
 pub(crate) async fn companies(
@@ -60,7 +63,7 @@ pub(crate) async fn companies(
     let mut tx = app.pool.begin().await?;
     if !auth::account(&mut tx, &who, AccessLock::Shared)
         .await?
-        .can_browse()
+        .can_select_companies()
     {
         return Err(Error::new(403, "PERMISSION_DENIED"));
     }
@@ -155,7 +158,17 @@ pub(crate) async fn companies(
     };
     let items: Vec<_> = rows
         .into_iter()
-        .map(|r| json!({"id":r.id,"name":r.name,"created_at":r.created_at,"status":r.status}))
+        .map(|r| {
+            json!({
+                "id": r.id,
+                "name": r.name,
+                "created_at": r.created_at,
+                "status": r.status,
+                "business_timezone": r.business_timezone,
+                "max_employees": r.max_employees,
+                "active_employees_count": r.active_employees_count,
+            })
+        })
         .collect();
     Ok(Outcome::Json(
         json!({"items":items,"next_cursor":cursor,"has_more":more}),
@@ -195,11 +208,7 @@ pub(crate) async fn billing_override(
     let who = context.identity;
     let mut tx = app.pool.begin().await?;
     let account = auth::account(&mut tx, &who, AccessLock::Shared).await?;
-    if !account
-        .global_permissions
-        .iter()
-        .any(|p| p == "COMPANIES_MANAGE")
-    {
+    if !account.has_global_permission("COMPANIES_FREEZE") {
         return Err(Error::new(403, "PERMISSION_DENIED"));
     }
     let old: bool = sqlx::query_scalar(queries::BILLING_OVERRIDE_SELECT_SUPPORT_GRANTS)
@@ -399,6 +408,10 @@ pub(crate) async fn event_configuration(
     {
         return Err(Error::invalid());
     }
+    let _: String = sqlx::query_scalar(queries::EVENT_CONFIGURATION_SET_AUDIT_ACTOR)
+        .bind(who.sub.to_string())
+        .fetch_one(&mut *tx)
+        .await?;
     // Serialize independent projection writes with commits while checking for a no-op.
     let previous: i64 =
         sqlx::query_scalar(queries::EVENT_CONFIGURATION_SELECT_COMPANY_STREAM_COUNTERS)

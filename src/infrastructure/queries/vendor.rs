@@ -57,6 +57,8 @@ SELECT
 FROM device_operations
 WHERE company_id = $1 AND user_id = $2 AND id = $3
 "#;
+pub(crate) const EVENT_CONFIGURATION_SET_AUDIT_ACTOR: &str =
+    "SELECT set_config('control.audit_actor', $1, true)";
 pub(crate) const EVENT_CONFIGURATION_SELECT_COMPANY_STREAM_COUNTERS: &str = r#"
 SELECT last_sequence FROM company_stream_counters
 WHERE company_id = $1 FOR UPDATE

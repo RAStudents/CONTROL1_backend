@@ -39,6 +39,10 @@ pub(crate) enum Outcome {
         value: Value,
         replayed: ReplayStatus,
     },
+    Empty {
+        code: u16,
+        replayed: ReplayStatus,
+    },
     Cached {
         tag: String,
         value: Value,

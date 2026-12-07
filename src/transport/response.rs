@@ -90,6 +90,17 @@ impl Outcome {
                 }
                 r
             }
+            Self::Empty { code, replayed } => {
+                let Ok(status) = StatusCode::from_u16(code) else {
+                    return Error::internal().into_response();
+                };
+                let mut r = status.into_response();
+                if replayed == ReplayStatus::Replayed {
+                    r.headers_mut()
+                        .insert("X-Idempotency-Replayed", HeaderValue::from_static("true"));
+                }
+                r
+            }
             Self::Download { file, size } => (
                 [
                     (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_owned()),

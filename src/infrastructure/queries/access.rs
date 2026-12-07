@@ -3,6 +3,12 @@ SELECT
     a.frozen,
     a.global_permissions,
     a.default_company_id,
+    a.email,
+    a.restriction_type,
+    a.restriction_reason,
+    a.restricted_at,
+    a.restriction_until_at,
+    a.support_contact,
     (s.revoked_at IS NULL AND s.expires_at > clock_timestamp()) alive
 FROM accounts a JOIN sessions s ON s.user_id = a.id
 WHERE a.id = $1 AND s.id = $2 FOR SHARE OF a, s
@@ -12,6 +18,12 @@ SELECT
     a.frozen,
     a.global_permissions,
     a.default_company_id,
+    a.email,
+    a.restriction_type,
+    a.restriction_reason,
+    a.restricted_at,
+    a.restriction_until_at,
+    a.support_contact,
     (s.revoked_at IS NULL AND s.expires_at > clock_timestamp()) alive
 FROM accounts a JOIN sessions s ON s.user_id = a.id
 WHERE a.id = $1 AND s.id = $2
@@ -19,16 +31,20 @@ WHERE a.id = $1 AND s.id = $2
 pub(crate) const ACCESS_SELECT_COMPANIES: &str = r#"
 SELECT
     name,
+    business_timezone,
     restriction,
     restriction_details,
-    vendor_permissions
+    vendor_permissions,
+    expires_at
 FROM companies
 WHERE id = $1
 "#;
 pub(crate) const ACCESS_SELECT_MEMBERSHIPS: &str = r#"
 SELECT
-    permissions,
-    role
+    COALESCE(permissions, '{}'::text[]) AS permissions,
+    role,
+    manual_state,
+    expires_at
 FROM memberships
 WHERE user_id = $1 AND company_id = $2
 "#;
@@ -40,6 +56,7 @@ pub(crate) const ACCESS_SELECT_SUPPORT_GRANTS: &str = r#"
 SELECT
     grant_id,
     mode,
+    support_permissions,
     ticket_reference,
     allow_billing_override,
     granted_by_user_id,
@@ -48,6 +65,11 @@ SELECT
     revoked_at
 FROM support_grants
 WHERE company_id = $1 AND user_id = $2
+ORDER BY
+    (revoked_at IS NULL AND (expires_at IS NULL OR expires_at > clock_timestamp())) DESC,
+    granted_at DESC,
+    grant_id DESC
+LIMIT 1
 "#;
 pub(crate) const ACCESS_SELECT_TRANSACTION: &str = "SELECT clock_timestamp()";
 pub(crate) const CONTEXT_SELECT_MEMBERSHIPS: &str = r#"
@@ -58,12 +80,60 @@ SELECT
         'name',
         c.name,
         'status',
-        CASE WHEN c.restriction IS NULL THEN 'ACTIVE' ELSE 'RESTRICTED' END
+        CASE
+            WHEN
+                c.restriction IS NOT NULL
+                OR (
+                    c.expires_at IS NOT NULL
+                    AND c.expires_at < (clock_timestamp() AT TIME ZONE c.business_timezone)::date
+                )
+                THEN 'RESTRICTED'
+            ELSE 'ACTIVE'
+        END
     )
 FROM memberships m
 JOIN companies c ON c.id = m.company_id
-WHERE m.user_id = $1
+WHERE
+    m.user_id = $1
+    AND m.manual_state = 'ACTIVE'
+    AND (
+        m.expires_at IS NULL
+        OR m.expires_at >= (clock_timestamp() AT TIME ZONE c.business_timezone)::date
+    )
 ORDER BY c.name, c.id
+"#;
+pub(crate) const CONTEXT_SELECT_DEFAULT_ACCESSIBLE: &str = r#"
+SELECT EXISTS(
+    SELECT 1
+    FROM companies c
+    WHERE
+        c.id = $2
+        AND (
+            $3::boolean
+            OR EXISTS (
+                SELECT 1
+                FROM memberships m
+                WHERE
+                    m.user_id = $1
+                    AND m.company_id = c.id
+                    AND m.manual_state = 'ACTIVE'
+                    AND (
+                        m.expires_at IS NULL
+                        OR m.expires_at
+                        >= (clock_timestamp() AT TIME ZONE c.business_timezone)::date
+                    )
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM support_grants sg
+                WHERE
+                    sg.user_id = $1
+                    AND sg.company_id = c.id
+                    AND sg.revoked_at IS NULL
+                    AND (sg.expires_at IS NULL OR sg.expires_at > clock_timestamp())
+            )
+        )
+)
 "#;
 pub(crate) const LOGIN_INSERT_LOGIN_LIMITS: &str = r#"
 INSERT INTO login_limits VALUES ($1, clock_timestamp() + interval '1 minute', 1)
@@ -91,9 +161,14 @@ WHERE email = $1
 pub(crate) const LOGIN_SELECT_ACCOUNTS_2: &str = r#"
 SELECT
     frozen,
-    password_hash
+    password_hash,
+    restriction_type,
+    restriction_reason,
+    restricted_at,
+    restriction_until_at,
+    support_contact
 FROM accounts
-WHERE id = $1 FOR SHARE
+WHERE id = $1 FOR UPDATE
 "#;
 pub(crate) const LOGIN_INSERT_SESSIONS: &str = r#"
 INSERT INTO sessions (id, user_id, refresh_hash, expires_at) VALUES (
@@ -117,5 +192,10 @@ FOR SHARE OF a
 "#;
 pub(crate) const REFRESH_UPDATE_SESSIONS: &str = r#"
 UPDATE sessions SET refresh_hash = $2
+WHERE id = $1
+"#;
+pub(crate) const LOGIN_UPDATE_LAST_LOGIN: &str = r#"
+UPDATE accounts
+SET last_login_at = clock_timestamp()
 WHERE id = $1
 "#;

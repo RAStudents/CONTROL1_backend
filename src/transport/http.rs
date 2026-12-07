@@ -14,7 +14,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use std::net::SocketAddr;
-fn context(app: &App, headers: &HeaderMap) -> Result<RequestContext> {
+pub(crate) fn context(app: &App, headers: &HeaderMap) -> Result<RequestContext> {
     let authorization = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -38,27 +38,34 @@ fn context(app: &App, headers: &HeaderMap) -> Result<RequestContext> {
 fn body<T>(data: std::result::Result<Json<T>, JsonRejection>) -> Result<T> {
     data.map(|Json(v)| v).map_err(|_| Error::invalid())
 }
-pub(crate) async fn access_context(State(app): State<App>, headers: HeaderMap) -> Result<Response> {
-    let ctx = context(&app, &headers)?;
-    let outcome = application::access::context(app, ctx).await?;
-    Ok(outcome.render(&headers))
+pub(crate) async fn access_context(State(app): State<App>, headers: HeaderMap) -> Response {
+    let result = async {
+        let ctx = context(&app, &headers)?;
+        application::access::context(app, ctx).await
+    }
+    .await;
+    crate::transport::management::render_flat(result, &headers)
 }
 pub(crate) async fn access_company_access(
     State(app): State<App>,
     axum::extract::Path(company): axum::extract::Path<String>,
     headers: HeaderMap,
-) -> Result<Response> {
-    let ctx = context(&app, &headers)?;
-    let outcome = application::access::company_access(app, company, ctx).await?;
-    Ok(outcome.render(&headers))
+) -> Response {
+    let result = async {
+        let ctx = context(&app, &headers)?;
+        application::access::company_access(app, company, ctx).await
+    }
+    .await;
+    crate::transport::management::render_flat(result, &headers)
 }
 pub(crate) async fn access_login(
     State(app): State<App>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     data: std::result::Result<Json<application::access::Login>, JsonRejection>,
-) -> Result<Response> {
-    let outcome = application::access::login(app, peer, body(data)).await?;
-    Ok(outcome.render(&HeaderMap::new()))
+) -> Response {
+    let empty = HeaderMap::new();
+    let result = application::access::login(app, peer, body(data)).await;
+    crate::transport::management::render_flat(result, &empty)
 }
 pub(crate) async fn access_refresh(
     State(app): State<App>,
@@ -166,18 +173,21 @@ pub(crate) async fn vendor_companies(
     State(app): State<App>,
     headers: HeaderMap,
     query: std::result::Result<Query<application::vendor::CompanyQuery>, QueryRejection>,
-) -> Result<Response> {
-    let ctx = context(&app, &headers)?;
-    let outcome = application::vendor::companies(
-        app,
-        ctx,
-        query.map(|Query(q)| q).map_err(|_| {
-            Error::new(422, "FILTER_INVALID")
-                .details(json!({"invalid_fields":["search","status","sort","limit","cursor"]}))
-        }),
-    )
-    .await?;
-    Ok(outcome.render(&headers))
+) -> Response {
+    let result = async {
+        let ctx = context(&app, &headers)?;
+        application::vendor::companies(
+            app,
+            ctx,
+            query.map(|Query(q)| q).map_err(|_| {
+                Error::new(422, "FILTER_INVALID")
+                    .details(json!({"invalid_fields":["search","status","sort","limit","cursor"]}))
+            }),
+        )
+        .await
+    }
+    .await;
+    crate::transport::management::render_flat(result, &headers)
 }
 pub(crate) async fn vendor_health(State(app): State<App>, headers: HeaderMap) -> Result<Response> {
     let ctx = context(&app, &headers)?;

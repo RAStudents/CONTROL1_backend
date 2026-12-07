@@ -42,10 +42,12 @@ fn cors(origins: &str) -> Result<CorsLayer> {
             Method::POST,
             Method::PUT,
             Method::PATCH,
+            Method::DELETE,
             Method::OPTIONS,
         ])
         .allow_headers([
             header::AUTHORIZATION,
+            header::CACHE_CONTROL,
             header::CONTENT_TYPE,
             header::IF_NONE_MATCH,
             header::IF_MATCH,
@@ -53,6 +55,7 @@ fn cors(origins: &str) -> Result<CorsLayer> {
         ])
         .expose_headers([
             header::ETAG,
+            header::CACHE_CONTROL,
             header::CONTENT_DISPOSITION,
             HeaderName::from_static("x-idempotency-replayed"),
         ]))
@@ -171,19 +174,16 @@ async fn command(pool: &PgPool) -> Result<StartupMode> {
                     !email.is_empty() && (12..=1024).contains(&password.len()),
                     "invalid account credentials"
                 );
-                let permissions: Vec<String> = env::var("ACCOUNT_GLOBAL_PERMISSIONS")
+                let raw_permissions: Vec<String> = env::var("ACCOUNT_GLOBAL_PERMISSIONS")
                     .unwrap_or_default()
                     .split(',')
                     .map(str::trim)
                     .filter(|p| !p.is_empty())
                     .map(str::to_owned)
                     .collect();
-                anyhow::ensure!(
-                    permissions
-                        .iter()
-                        .all(|p| auth::GLOBAL.contains(&p.as_str())),
-                    "unknown global permission"
-                );
+                let permissions =
+                    crate::domain::management::normalize_cli_global_permissions(&raw_permissions)
+                        .ok_or_else(|| anyhow::anyhow!("unknown global permission"))?;
                 let user = uuid::Uuid::new_v4();
                 sqlx::query(
                     r#"
@@ -377,7 +377,9 @@ mod tests {
             .lines()
             .find_map(|line| line.strip_prefix("access-control-allow-origin: "));
         assert_eq!(allowed_origin, allowed);
-        assert!(response.contains("access-control-allow-methods: GET,POST,PUT,PATCH,OPTIONS"));
+        assert!(
+            response.contains("access-control-allow-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS")
+        );
         assert!(response.contains("access-control-allow-headers: authorization"));
         assert!(!response.contains("access-control-allow-credentials:"));
         Ok(())
