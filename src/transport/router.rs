@@ -1,7 +1,7 @@
 use crate::{
     infrastructure::support as api,
     state::App,
-    transport::{http, management as mgmt, websocket as ws},
+    transport::{devices, http, management as mgmt, websocket as ws},
 };
 use axum::{
     Router,
@@ -77,6 +77,17 @@ pub(crate) fn router(app: App, cors: CorsLayer) -> Router {
         .route(
             "/support-grants/{grant}/billing-override",
             patch(http::vendor_billing_override),
+        )
+        .route("/devices/overview", get(devices::overview))
+        .route("/devices", post(devices::create_device))
+        .route(
+            "/devices/{device}",
+            patch(devices::update_device).delete(devices::delete_device),
+        )
+        .route("/locations", post(devices::create_location))
+        .route(
+            "/locations/{location}",
+            patch(devices::update_location).delete(devices::delete_location),
         )
         .route(
             "/devices/{device}/commands/{command}",

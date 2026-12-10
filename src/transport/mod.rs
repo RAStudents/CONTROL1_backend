@@ -1,3 +1,4 @@
+pub(crate) mod devices;
 pub(crate) mod http;
 pub(crate) mod management;
 pub(crate) mod response;

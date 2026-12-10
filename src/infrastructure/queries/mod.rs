@@ -1,5 +1,6 @@
 pub(crate) mod access;
 pub(crate) mod commands;
+pub(crate) mod devices;
 pub(crate) mod events_ingestion;
 pub(crate) mod events_review;
 pub(crate) mod events_snapshots;

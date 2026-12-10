@@ -1,6 +1,7 @@
 pub(crate) mod access;
 pub(crate) mod commands;
 mod contracts;
+pub(crate) mod devices;
 pub(crate) mod events;
 pub(crate) mod export_worker;
 pub(crate) mod exports;
