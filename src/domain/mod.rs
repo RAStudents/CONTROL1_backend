@@ -7,6 +7,7 @@ pub(crate) mod replay;
 pub(crate) mod csv;
 pub(crate) mod limits;
 pub(crate) mod management;
+pub(crate) mod monitoring;
 pub(crate) mod policy;
 
 pub(crate) mod review;

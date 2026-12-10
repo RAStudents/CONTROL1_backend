@@ -7,5 +7,6 @@ pub(crate) mod events_snapshots;
 pub(crate) mod export_worker;
 pub(crate) mod exports;
 pub(crate) mod management;
+pub(crate) mod monitoring;
 pub(crate) mod retention;
 pub(crate) mod vendor;

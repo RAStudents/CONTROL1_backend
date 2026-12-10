@@ -1,7 +1,7 @@
 use crate::{
     infrastructure::support as api,
     state::App,
-    transport::{devices, http, management as mgmt, websocket as ws},
+    transport::{devices, http, management as mgmt, monitoring, websocket as ws},
 };
 use axum::{
     Router,
@@ -93,6 +93,7 @@ pub(crate) fn router(app: App, cors: CorsLayer) -> Router {
             "/devices/{device}/commands/{command}",
             post(http::vendor_command),
         )
+        .route("/devices/{device}/monitoring", get(monitoring::monitoring))
         .route("/operations/{operation}", get(http::vendor_operation))
         .route(
             "/events/configuration",

@@ -6,6 +6,9 @@ use crate::application::{
     access::{self as auth, TenantPermission::DevicesCreate},
 };
 use crate::domain::events::INGEST;
+use crate::domain::monitoring::{
+    PerformanceInput, SnapshotInput, parse_performance_option, parse_snapshot, validation_error,
+};
 use crate::infrastructure::event_repository::{
     allocate, current, lock_key, outbox, save, saved, summary_value,
 };
@@ -17,7 +20,7 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::infrastructure::queries::events_ingestion as queries;
 #[derive(Deserialize, Serialize)]
@@ -31,11 +34,85 @@ struct NewEvent {
     occurred_at: DateTime<Utc>,
     preview_url: String,
     video_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    event_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device_snapshot: Option<SnapshotInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    performance: Option<PerformanceInput>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Ingest {
     events: Vec<NewEvent>,
+}
+
+struct PreparedEvent {
+    id: String,
+    event_type_id: String,
+    category_code: String,
+    location_id: String,
+    device_id: String,
+    occurred_at: DateTime<Utc>,
+    preview_url: String,
+    video_url: Option<String>,
+    event_code: String,
+    device_snapshot: Option<Value>,
+    performance: Option<Value>,
+}
+
+fn validate_code(code: &str, field: &str) -> Result<()> {
+    if code.is_empty() || code.contains('\0') || code.chars().count() > 128 {
+        Err(validation_error([field.to_owned()]))
+    } else {
+        Ok(())
+    }
+}
+
+fn prepare_event(event: NewEvent) -> Result<PreparedEvent> {
+    let event_code = match (event.code, event.event_code) {
+        (Some(_), Some(_)) => {
+            return Err(validation_error([
+                "code".to_owned(),
+                "event_code".to_owned(),
+            ]));
+        }
+        (Some(code), None) => {
+            validate_code(&code, "code")?;
+            code
+        }
+        (None, Some(code)) => {
+            validate_code(&code, "event_code")?;
+            code
+        }
+        (None, None) => event.event_type_id.clone(),
+    };
+    let device_snapshot = event
+        .device_snapshot
+        .map(parse_snapshot)
+        .transpose()?
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|_| Error::internal())?;
+    let performance = parse_performance_option(event.performance)?
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(|_| Error::internal())?;
+    Ok(PreparedEvent {
+        id: event.id,
+        event_type_id: event.event_type_id,
+        category_code: event.category_code,
+        location_id: event.location_id,
+        device_id: event.device_id,
+        occurred_at: event.occurred_at,
+        preview_url: event.preview_url,
+        video_url: event.video_url,
+        event_code,
+        device_snapshot,
+        performance,
+    })
 }
 
 pub(crate) async fn ingest(
@@ -80,6 +157,11 @@ pub(crate) async fn ingest(
         ]
         .concat(),
     );
+    let prepared = batch
+        .events
+        .into_iter()
+        .map(prepare_event)
+        .collect::<Result<Vec<_>>>()?;
     lock_key(&mut tx, who.sub, company, INGEST, &key).await?;
     if let Some((code, dto)) = saved(&mut tx, (who.sub, company, INGEST, &key), &hash).await? {
         tx.commit().await?;
@@ -90,7 +172,7 @@ pub(crate) async fn ingest(
         .checked_sub(size - 1)
         .filter(|&s| s > 0)
         .ok_or_else(Error::internal)?;
-    for (seq, e) in (first..=last).zip(batch.events) {
+    for (seq, e) in (first..=last).zip(prepared) {
         sqlx::query(queries::INGEST_INSERT_EVENTS)
             .bind(company)
             .bind(&e.id)
@@ -102,6 +184,9 @@ pub(crate) async fn ingest(
             .bind(e.occurred_at)
             .bind(e.preview_url)
             .bind(e.video_url)
+            .bind(e.event_code)
+            .bind(e.device_snapshot)
+            .bind(e.performance)
             .execute(&mut *tx)
             .await?;
         sqlx::query(queries::INGEST_INSERT_EVENT_VERSIONS)

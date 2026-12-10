@@ -10,9 +10,12 @@ INSERT INTO events (
     occurred_at,
     received_at,
     preview_url,
-    video_url
+    video_url,
+    event_code,
+    device_snapshot,
+    performance
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp(), $9, $10)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp(), $9, $10, $11, $12, $13)
 "#;
 pub(crate) const INGEST_INSERT_EVENT_VERSIONS: &str = r#"
 INSERT INTO event_versions (
