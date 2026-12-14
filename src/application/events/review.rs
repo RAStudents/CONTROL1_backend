@@ -162,6 +162,14 @@ async fn mutate(
             let previous = summary_value(&mut tx, company, seq - 1).await?;
             (summary["today_events_count"] != previous["today_events_count"]).then_some(summary)
         } else {
+            audit(
+                &mut tx,
+                who.sub,
+                company,
+                "INCIDENT_ACKNOWLEDGED",
+                json!({"event_id":event,"sequence":seq}),
+            )
+            .await?;
             None
         };
         outbox(

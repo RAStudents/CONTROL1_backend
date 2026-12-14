@@ -1,4 +1,5 @@
 pub(crate) mod access;
+pub(crate) mod audit;
 pub(crate) mod commands;
 mod contracts;
 pub(crate) mod devices;

@@ -1,3 +1,4 @@
+pub(crate) mod audit;
 pub(crate) mod devices;
 pub(crate) mod http;
 pub(crate) mod management;

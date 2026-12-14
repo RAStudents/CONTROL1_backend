@@ -1,4 +1,5 @@
 pub(crate) mod access;
+pub(crate) mod audit;
 pub(crate) mod error;
 pub(crate) mod events;
 pub(crate) mod exports;
