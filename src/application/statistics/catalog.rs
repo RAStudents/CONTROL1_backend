@@ -297,7 +297,7 @@ pub(crate) async fn load_catalog_data(
 
     let mut location_info: BTreeMap<(Uuid, String), (String, bool)> = BTreeMap::new();
     for row in current_locations {
-        location_info.insert((row.company_id, row.id.clone()), (row.name.clone(), false));
+        location_info.insert((row.company_id, row.id), (row.name, false));
     }
     for row in historical_locations {
         location_info
@@ -329,10 +329,7 @@ pub(crate) async fn load_catalog_data(
 
     let mut device_info: BTreeMap<(Uuid, String), (String, String, bool)> = BTreeMap::new();
     for row in current_devices {
-        device_info.insert(
-            (row.company_id, row.id.clone()),
-            (row.name.clone(), row.location_id.clone(), false),
-        );
+        device_info.insert((row.company_id, row.id), (row.name, row.location_id, false));
     }
     for row in historical_devices {
         device_info
