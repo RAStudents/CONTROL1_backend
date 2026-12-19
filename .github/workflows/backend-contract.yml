@@ -55,6 +55,12 @@ jobs:
       - run: python3 tests/retention.py
       - run: CONTROL_TEST_CRASH=1 python3 tests/worker_crash.py
       - run: CONTROL_TEST_NATS_OUTAGE=1 python3 tests/nats_recovery.py
+      - run: python3 tests/audit_acceptance.py
+      - run: python3 tests/device_monitoring.py
+      - run: python3 tests/devices.py
+      - run: python3 tests/test_statistics.py
+      - run: python3 tests/management_invariants.py
+      - run: python3 tests/management.py
       - name: Capture evidence
         if: always()
         run: docker compose logs --no-color > integration-services.log
