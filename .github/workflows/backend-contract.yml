@@ -8,7 +8,7 @@ jobs:
       COMPOSE_PROJECT_NAME: control-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
       - uses: actions/setup-python@v5
