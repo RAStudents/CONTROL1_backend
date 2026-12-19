@@ -5,4 +5,5 @@ pub(crate) mod management;
 pub(crate) mod monitoring;
 pub(crate) mod response;
 pub(crate) mod router;
+pub(crate) mod statistics;
 pub(crate) mod websocket;

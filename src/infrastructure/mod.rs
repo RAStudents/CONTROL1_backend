@@ -13,3 +13,5 @@ pub(crate) mod event_repository;
 pub(crate) mod metrics;
 
 pub(crate) mod queries;
+pub(crate) mod statistics_export;
+pub(crate) mod statistics_repository;

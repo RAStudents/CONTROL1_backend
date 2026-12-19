@@ -10,4 +10,5 @@ pub(crate) mod exports;
 pub(crate) mod management;
 pub(crate) mod monitoring;
 pub(crate) mod retention;
+pub(crate) mod statistics;
 pub(crate) mod vendor;

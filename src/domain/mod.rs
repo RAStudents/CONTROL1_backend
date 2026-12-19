@@ -12,3 +12,4 @@ pub(crate) mod monitoring;
 pub(crate) mod policy;
 
 pub(crate) mod review;
+pub(crate) mod statistics;

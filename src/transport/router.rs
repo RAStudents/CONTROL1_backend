@@ -1,7 +1,9 @@
 use crate::{
     infrastructure::support as api,
     state::App,
-    transport::{audit, devices, http, management as mgmt, monitoring, websocket as ws},
+    transport::{
+        audit, devices, http, management as mgmt, monitoring, statistics as stats, websocket as ws,
+    },
 };
 use axum::{
     Router,
@@ -43,6 +45,7 @@ async fn response_headers(req: Request<Body>, next: Next) -> Response {
     response
 }
 pub(crate) fn router(app: App, cors: CorsLayer) -> Router {
+    crate::application::statistics::spawn_cleanup(app.clone());
     let company = Router::new()
         .route("/access", get(http::access_company_access))
         .route(
@@ -180,6 +183,16 @@ pub(crate) fn router(app: App, cors: CorsLayer) -> Router {
         .route(
             "/api/v1/vendor/users/{user}/support-grants/{grant}",
             patch(mgmt::vendor_support_grant_update).delete(mgmt::vendor_support_grant_revoke),
+        )
+        .route("/api/v1/statistics/catalog", get(stats::catalog))
+        .route("/api/v1/statistics/snapshots", post(stats::snapshot_create))
+        .route(
+            "/api/v1/statistics/snapshots/{snapshot}/details",
+            get(stats::snapshot_details),
+        )
+        .route(
+            "/api/v1/statistics/snapshots/{snapshot}/export",
+            get(stats::snapshot_export),
         )
         .nest("/api/v1/companies/{company}", company)
         .fallback(|| async { api::Error::missing() })

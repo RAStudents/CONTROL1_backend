@@ -10,6 +10,7 @@ pub(crate) mod gateway;
 pub(crate) mod management;
 pub(crate) mod monitoring;
 pub(crate) mod retention;
+pub(crate) mod statistics;
 pub(crate) mod vendor;
 
 pub(crate) use contracts::{CachePolicy, Outcome, ReplayStatus, RequestContext};
